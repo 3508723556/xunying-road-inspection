@@ -1,6 +1,7 @@
 import type { Batch, Frame } from './types';
 import { aerialFootage } from './footage';
 import { sampleTimes } from './domain';
+import {validateTraffic,crossroadsTrafficConfig} from './traffic';
 async function imageData(url: string) {
   const response = await fetch(url); if (!response.ok) throw new Error('航拍素材读取失败，请重试。');
   return new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error('无法读取示例图片。')); response.blob().then(b => r.readAsDataURL(b)).catch(reject); });
@@ -13,5 +14,6 @@ export async function createDemo(): Promise<Batch> {
     version: 1, id: 'aerial-' + Date.now(), name: aerialFootage.label, scene: 'traffic', sample: false, createdAt: new Date().toISOString(),
     video: { name: '十字路口-垂直俯拍.mp4', size: 0, duration: aerialFootage.duration, fingerprint: aerialFootage.id, assetId: aerialFootage.id }, frames,
     cases: [],
+    traffic: {analysis:validateTraffic(await fetch(aerialFootage.path+'/traffic-analysis.json').then(r=>{if(!r.ok)throw Error('YOLO示例结果加载失败');return r.json();})),config:crossroadsTrafficConfig(),reviews:{}},
   };
 }

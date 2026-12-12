@@ -20,6 +20,7 @@ export type Case = {
   assignee: string; note: string; createdAt: string;
 };
 export type Batch = {
+  traffic?: import('./traffic').TrafficRecord;
   version: 1; id: string; name: string; scene: Scene; createdAt: string; sample: boolean;
   video: { name: string; size: number; duration: number; fingerprint: string; assetId?: string };
   frames: Frame[]; cases: Case[];

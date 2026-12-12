@@ -1,5 +1,6 @@
 import type { Batch, Case, Finding, Frame, Review } from './types.ts';
 import { knownFootage } from './footage.ts';
+import { validateTrafficRecord } from './traffic.ts';
 
 export function sampleTimes(duration: number, count = 6): number[] {
   if (!Number.isFinite(duration) || duration <= 0 || duration > 60 || !Number.isInteger(count) || count < 1 || count > 12) throw new Error('请选择不超过60秒的有效视频。');
@@ -76,6 +77,7 @@ export function restoreBatch(value: unknown): Batch {
   const str = (x: unknown, n: number) => typeof x === 'string' && x.length <= n;
   if (!b || b.version !== 1 || !str(b.id, 100) || !str(b.name, 120) || !['traffic', 'parking', 'facilities'].includes(b.scene) || typeof b.sample !== 'boolean' || !b.video || !str(b.video.name, 250) || !str(b.video.fingerprint, 100) || !Number.isFinite(b.video.duration) || b.video.duration <= 0 || b.video.duration > 60 || !Array.isArray(b.frames) || b.frames.length > 18 || !Array.isArray(b.cases) || b.cases.length > 100) throw new Error('本地记录格式无效。');
   if (b.video.assetId !== undefined && !knownFootage(b.video.assetId)) throw new Error('本地素材标识无效。');
+  if(b.traffic)validateTrafficRecord(b.traffic);
   const ids = new Set<string>();
   for (const f of b.frames) {
     if (!str(f.id, 100) || ids.has(f.id) || !Number.isFinite(f.time) || f.time < 0 || f.time > b.video.duration || !str(f.image, 2_500_000) || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f.image) || !['ready', 'analyzing', 'success', 'error'].includes(f.status) || !Array.isArray(f.findings) || f.findings.length > 20) throw new Error('本地关键帧记录无效。');

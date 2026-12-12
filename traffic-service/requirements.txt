@@ -1,0 +1,7 @@
+ultralytics==8.3.203
+numpy==2.2.6
+opencv-python==4.11.0.86
+lap==0.5.12
+fastapi==0.115.12
+uvicorn==0.34.2
+python-multipart==0.0.20

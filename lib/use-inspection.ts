@@ -6,6 +6,7 @@ import { capture, extract, fingerprint, readVideo } from './media';
 import { createDemo } from './demo';
 import { aerialFootage, savedVideoURL } from './footage';
 import { loadBatch, saveBatch } from './storage';
+import {trafficStats} from './traffic';
 export const uid = () => crypto.randomUUID();
 export async function readJSON<T>(response: Response): Promise<T> {
   const value = await response.json().catch(() => null) as { error?: string } | null;
@@ -71,7 +72,7 @@ export function useInspection() {
   async function demo() {
     if (current.current && !confirm('真实航拍示例将替换当前批次及本地副本，请先导出需要保留的报告。继续吗？')) return;
     stop(); const token = ++sequence.current; setBusy('import'); setError('');
-    try { const b = await createDemo(); if (token !== sequence.current) return; commit(b); setScene('traffic'); setSelected(b.frames[0].id); setActive(''); source(savedVideoURL(b)); setNotice('已载入近距离俯拍录像与6张关键帧，尚未调用AI。点击“分析待处理帧”获取实际结果。'); }
+    try { const b = await createDemo(); if (token !== sequence.current) return; commit(b); setScene('traffic'); setSelected(b.frames[0].id); setActive(''); source(savedVideoURL(b)); setNotice('已载入真实航拍、YOLO离线实测框与轨迹；可绘制计数线生成统计。Qwen关键帧尚未分析。'); }
     catch (e) { setError(e instanceof Error ? e.message : '示例加载失败。'); }
     finally { if (token === sequence.current) setBusy(null); }
   }
@@ -88,7 +89,7 @@ export function useInspection() {
       commit(old => ({ ...old, frames: old.frames.map(x => x.id === f.id ? { ...x, status: 'analyzing', error: undefined } : x) }));
       try {
         const result = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-          body: JSON.stringify({ frameId: f.id, time: f.time, scene: b.scene, image: f.image, context: b.name }) }).then(readJSON<AnalysisResult>);
+          body: JSON.stringify({ frameId: f.id, time: f.time, scene: b.scene, image: f.image, context: (b.name+(b.traffic?(()=>{const s=trafficStats(b.traffic);return '。同批次离线车辆测量摘要：'+b.video.duration.toFixed(1)+'秒内处理'+b.traffic.analysis.frames.length+'帧；'+b.traffic.config.lines.length+'条计数线记录'+s.totalPasses+'次过线（多线累加，不是去重车辆数）；'+s.events.length+'条低位移候选，需复核交通信号，不能视为违法。';})():'' )).slice(0,1000) }) }).then(readJSON<AnalysisResult>);
         if (token !== sequence.current || current.current?.id !== b.id) break;
         if (!result.summary || !Array.isArray(result.findings)) throw new Error('服务器结果不完整，可重试。');
         const { findings, ...assessment } = result;
