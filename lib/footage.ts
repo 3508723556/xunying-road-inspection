@@ -1,6 +1,6 @@
 import type { Batch } from './types.ts';
 
-export const aerialFootage = {
+const legacyFootage = {
   id: 'jane-byrne-2022-v1',
   title: 'Jane M. Byrne Interchange Traffic',
   label: '芝加哥道路交通 · 真实航拍录像',
@@ -15,8 +15,27 @@ export const aerialFootage = {
   duration: 30,
 } as const;
 
+export const aerialFootage = {
+  id: 'mixkit-crossroads-60-v1',
+  title: 'Busy intersection aerial view',
+  label: '十字路口 · 垂直俯拍录像',
+  author: 'Mixkit',
+  filmed: '来源页未注明',
+  sourceURL: 'https://mixkit.co/free-stock-video/busy-intersection-aerial-view-60/',
+  authorURL: 'https://mixkit.co/',
+  license: 'Mixkit Stock Video Free License',
+  licenseURL: 'https://mixkit.co/license/#videoFree',
+  changes: '选取原片前30秒的连续固定俯拍画面，保留1920×1080分辨率，转码为24fps H.264并提取JPEG关键帧，未改变播放速度，未循环拼接、未添加异常。页面时间点相对于截取片段。报告标注为后续叠加；素材使用遵循Mixkit Stock Video Free License。',
+  path: '/footage/mixkit-crossroads-60',
+  duration: 30,
+} as const;
+
+export function knownFootage(assetId: string | undefined) {
+  return [aerialFootage, legacyFootage].find(item => item.id === assetId) || null;
+}
+
 export function footageFor(batch: Batch) {
-  return batch.video.assetId === aerialFootage.id ? aerialFootage : null;
+  return knownFootage(batch.video.assetId);
 }
 
 export function savedVideoURL(batch: Batch) {

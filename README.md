@@ -45,13 +45,15 @@ Spark-X2.6-4B等纯文本模型不能看图，后端会拒绝误配置的Spark-X
 
 ## 无API时演示
 
-点击“真实航拍示例”载入30秒真实无人机道路交通录像及6张对应关键帧。示例中没有预置疑点、标注或事件，点击“分析待处理帧”才会调用后端视觉模型。支持回看、补抓、复核、图片标注及报告导出。
+点击“真实航拍示例”载入连续30秒的固定垂直俯拍路口录像及6张对应关键帧。车辆、车道和斑马线清楚可见。没有预置疑点、标注或事件，点击“分析待处理帧”才调用后端视觉模型。
 
-素材：Sea Cow 的 *Jane M. Byrne Interchange Traffic*，拍摄于2022-04-01，美国芝加哥。来源：https://commons.wikimedia.org/wiki/File:Jane_M._Byrne_Interchange_Traffic.webm 。许可为 CC BY-SA 4.0：https://creativecommons.org/licenses/by-sa/4.0/ 。截取原片前30秒，转码为1600×900/30fps H.264并提取JPEG，未改变速度。许可与修改说明见 public/footage/jane-byrne-2022/LICENSE.txt；视频、截图与其叠加标注版本按相同许可提供。署名与许可随HTML报告保存。该许可针对素材及改编，应用代码独立。
+素材提供方：Mixkit，标题 *Busy intersection aerial view*，编号60。来源：https://mixkit.co/free-stock-video/busy-intersection-aerial-view-60/ 。页面明确标注 Mixkit Stock Video Free License，适用于商业及个人项目：https://mixkit.co/license/#videoFree 。拍摄日期及精确地点未在来源页注明，不作推测。取原片前30秒，保留1920×1080、转为24fps H.264，未变速、未循环拼接、未加入异常。许可与修改说明见 public/footage/mixkit-crossroads-60/LICENSE.txt；来源与许可随HTML报告保存。
+
+旧版Sea Cow广角航拍（CC BY-SA 4.0）及合成素材仅用于恢复旧记录，避免把旧标注关联到新录像；其原许可和署名继续保留。
 
 录像不是直播，不是团队实拍，也不代表已接通大疆设备。网页不根据素材名称预设道路异常。没有接口或接口失败时不生成虚构结果。
 
-旧版合成素材仅保留用于恢复已经保存的旧示例记录，避免让旧标注错误关联到新录像。主入口和封面已改为真实航拍。重新载入真实示例前可先导出旧报告。离线制作脚本为 scripts/prepare-real-footage.py；运行网页不需要Python或FFmpeg。
+旧版合成素材仅保留用于恢复已经保存的旧示例记录，避免让旧标注错误关联到新录像。主入口和封面已改为真实航拍。重新载入真实示例前可先导出旧报告。离线制作脚本为 scripts/prepare-topdown-footage.py；运行网页不需要Python或FFmpeg。
 
 ## 能力与数据边界
 
@@ -67,6 +69,6 @@ Spark-X2.6-4B等纯文本模型不能看图，后端会拒绝误配置的Spark-X
 
 自动化测试覆盖采样、归并统计、复核迁移、本地恢复校验、报告转义、CSV保护、HTTP边界、多模态请求、输出一致性、重定向和密钥隔离。测试使用虚拟凭据与模拟模型响应，不代表真实识别精度。
 
-已使用讯飞MaaS的Qwen3-VL-32B-Instruct（xop3qwen32bvl）完成合成素材链路验证，并通过本地后端HTTP接口分析本示例真实航拍的2.5秒和27.5秒两帧，实际返回有效结构化结果。两帧调用不构成准确率评测，也不证明整个路段正常；仍需检查误报、漏报、候选框偏差和无法判断情况。响应时间与费用以实际服务为准。
+已使用讯飞MaaS的Qwen3-VL-32B-Instruct（xop3qwen32bvl），通过本地后端HTTP接口分析本示例垂直俯拍录像的12.5秒关键帧，实际返回有效结构化响应。接口测试不构成准确率评测，也不证明整个路段正常；仍需检查误报、漏报、候选框偏差和无法判断情况。浏览器自动检查本轮超时，视频编码、六张关键帧、本地接口和构建另行检查通过。响应时间与费用以实际服务为准。
 
 真机接入、DJI授权、RTMP/GB28181、直播服务、自动跟踪、云端多用户数据和独立片段导出均为后续规划。

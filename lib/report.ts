@@ -22,7 +22,7 @@ export function reportCSV(batch: Batch) {
 }
 export function reportHTML(batch: Batch) {
   const s = stats(batch), entries = allFindings(batch), source = footageFor(batch);
-  const sourceNote = source ? '<p class="notice"><b>真实航拍录像 · 非直播</b><br>素材：' + h(source.title) + ' · 作者：' + h(source.author) + ' · 拍摄日期：' + h(source.filmed) + '<br>来源：<a href="' + source.sourceURL + '">Wikimedia Commons 素材页</a> · <a href="' + source.licenseURL + '">' + source.license + '</a><br>修改说明：' + h(source.changes) + '</p>' : '';
+  const sourceNote = source ? '<p class="notice"><b>真实航拍录像 · 非直播</b><br>素材：' + h(source.title) + ' · 署名／提供方：' + h(source.author) + ' · 素材日期：' + h(source.filmed) + '<br>来源：<a href="' + source.sourceURL + '">原始素材页</a> · <a href="' + source.licenseURL + '">' + source.license + '</a><br>修改说明：' + h(source.changes) + '</p>' : '';
   const cases = batch.cases.map(c => {
     const refs = entries.filter(x => c.findingIds.includes(x.finding.id));
     return '<article><h3>' + h(c.title) + '</h3><p>' + h(({ todo: '待处理', doing: '处理中', closed: '已关闭' })[c.status]) + ' · 负责人：' + h(c.assignee || '未指定') + '</p><p>关联证据：' + refs.map(x => h(clock(x.frame.time))).join('、') + '</p><p>处理记录：' + h(c.note || '尚未记录') + '</p></article>';
