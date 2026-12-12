@@ -1,0 +1,17 @@
+Jane M. Byrne Interchange Traffic
+Author: Sea Cow
+Filmed: 2022-04-01, Chicago, Illinois, USA
+Source: https://commons.wikimedia.org/wiki/File:Jane_M._Byrne_Interchange_Traffic.webm
+Author: https://commons.wikimedia.org/wiki/User:Sea_Cow
+License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes by the Xunying project: first 30 seconds retained, converted to
+H.264 MP4 at 1600x900 and 30fps with web playback metadata; JPEG frames
+and cover extracted. Playback speed unchanged. No defects added.
+User or AI annotations in exported reports are separate overlays.
+The video, extracted stills and annotated versions are provided under CC BY-SA 4.0.
+Attribution and this license travel with those media, including exported reports.
+This license applies to the credited media and adaptations, not unrelated application code.
+No endorsement by the original author or a drone manufacturer is implied.
+Real recorded footage; not a live connection or footage recorded by this project team.

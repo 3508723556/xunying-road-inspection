@@ -21,7 +21,7 @@ export type Case = {
 };
 export type Batch = {
   version: 1; id: string; name: string; scene: Scene; createdAt: string; sample: boolean;
-  video: { name: string; size: number; duration: number; fingerprint: string };
+  video: { name: string; size: number; duration: number; fingerprint: string; assetId?: string };
   frames: Frame[]; cases: Case[];
 };
 export type AppConfig = { configured: boolean; model: string | null; provider: 'openai-compatible'; message: string };

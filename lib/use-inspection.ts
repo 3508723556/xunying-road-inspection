@@ -4,6 +4,7 @@ import type { AppConfig, AnalysisResult, Batch, Frame, Scene } from './types';
 import { resetAnalysis } from './domain';
 import { capture, extract, fingerprint, readVideo } from './media';
 import { createDemo } from './demo';
+import { savedVideoURL } from './footage';
 import { loadBatch, saveBatch } from './storage';
 export const uid = () => crypto.randomUUID();
 export async function readJSON<T>(response: Response): Promise<T> {
@@ -27,7 +28,7 @@ export function useInspection() {
   async function refreshConfig() { try { setConfig(await fetch('/api/config', { cache: 'no-store' }).then(readJSON<AppConfig>)); } catch { setConfig(null); } }
   useEffect(() => {
     let alive = true;
-    loadBatch().then(b => { if (!alive || !b) return; current.current = b; setBatch(b); setScene(b.scene); setSelected(b.frames[0]?.id || ''); if (b.sample) setURL('/demo/traffic-demo.mp4'); setNotice(b.sample ? '已恢复合成流程示例，预置标注为人工编写。' : '已恢复关键帧与复核记录，重新导入同一原视频即可回看。'); }).catch(() => { if (alive) setNotice('本地记录未能恢复，可重新导入视频。'); }).finally(() => { if (alive) setReady(true); });
+    loadBatch().then(b => { if (!alive || !b) return; current.current = b; setBatch(b); setScene(b.scene); setSelected(b.frames[0]?.id || ''); const restoredURL = savedVideoURL(b); if (restoredURL) setURL(restoredURL); setNotice(b.sample ? '已保留旧版合成示例记录。点击“真实航拍示例”可载入新素材。' : restoredURL ? '已恢复真实航拍录像及复核记录。' : '已恢复关键帧与复核记录，重新导入同一原视频即可回看。'); }).catch(() => { if (alive) setNotice('本地记录未能恢复，可重新导入视频。'); }).finally(() => { if (alive) setReady(true); });
     refreshConfig();
     return () => { alive = false; sequence.current++; abort.current?.abort(); if (objectURL.current) URL.revokeObjectURL(objectURL.current); };
   }, []);
@@ -68,9 +69,9 @@ export function useInspection() {
     finally { if (!retained) URL.revokeObjectURL(nextURL); if (token === sequence.current) setBusy(null); }
   }
   async function demo() {
-    if (current.current && !confirm('合成示例将替换当前批次及本地副本，请先导出需要保留的报告。继续吗？')) return;
+    if (current.current && !confirm('真实航拍示例将替换当前批次及本地副本，请先导出需要保留的报告。继续吗？')) return;
     stop(); const token = ++sequence.current; setBusy('import'); setError('');
-    try { const b = await createDemo(); if (token !== sequence.current) return; commit(b); setScene('traffic'); setSelected(b.frames[2].id); setActive(b.frames[2].findings[0].id); source('/demo/traffic-demo.mp4'); setNotice('已载入合成流程示例。预置疑点为人工示例标注，未调用AI。'); }
+    try { const b = await createDemo(); if (token !== sequence.current) return; commit(b); setScene('traffic'); setSelected(b.frames[0].id); setActive(''); source(savedVideoURL(b)); setNotice('已载入真实航拍录像与6张关键帧，尚未调用AI。点击“分析待处理帧”获取实际结果。'); }
     catch (e) { setError(e instanceof Error ? e.message : '示例加载失败。'); }
     finally { if (token === sequence.current) setBusy(null); }
   }
