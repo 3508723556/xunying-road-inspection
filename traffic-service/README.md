@@ -6,7 +6,7 @@
 
 1. 在项目根目录执行 `powershell -ExecutionPolicy Bypass -File traffic-service/setup.ps1`，或已有独立环境时跳过安装。
 2. 双击根目录的 `启动YOLO服务.cmd`。默认仅监听127.0.0.1:8788，CPU推理。
-3. 网页导入视频，点击“本机YOLO分析”。浏览器若限制访问本机服务，可使用以下命令生成JSON，再在网页导入。
+3. 网页导入视频后会自动分析，无需再点击本机分析按钮。浏览器若限制访问本机服务，可使用以下命令生成JSON，再在网页导入。
 
 ```powershell
 ./work/yolo-venv/Scripts/python.exe traffic-service/analyze.py ./your-video.mp4 --weights ./work/models/visdrone-yolov8s.pt --output ./outputs/traffic.json --fps 8 --imgsz 1280

@@ -55,7 +55,7 @@ export function reviewFinding(batch: Batch, id: string, review: Review, note: st
   return { ...batch, cases, frames: batch.frames.map(f => ({ ...f, findings: f.findings.map(x => x.id === id ? { ...x, review, note: note.trim().slice(0, 2000) } : x) })) };
 }
 export function resetAnalysis(batch: Batch, scene: Batch['scene']): Batch {
-  return { ...batch, scene, cases: [], frames: batch.frames.map(f => ({ id: f.id, time: f.time, image: f.image, status: 'ready', findings: [] })) };
+  return { ...batch, scene,automatic:undefined, cases: [], frames: batch.frames.map(f => ({ id: f.id, time: f.time, image: f.image,selection:f.selection, status: 'ready', findings: [] })) };
 }
 export function escapeHTML(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -78,8 +78,10 @@ export function restoreBatch(value: unknown): Batch {
   if (!b || b.version !== 1 || !str(b.id, 100) || !str(b.name, 120) || !['traffic', 'parking', 'facilities'].includes(b.scene) || typeof b.sample !== 'boolean' || !b.video || !str(b.video.name, 250) || !str(b.video.fingerprint, 100) || !Number.isFinite(b.video.duration) || b.video.duration <= 0 || b.video.duration > 60 || !Array.isArray(b.frames) || b.frames.length > 18 || !Array.isArray(b.cases) || b.cases.length > 100) throw new Error('本地记录格式无效。');
   if (b.video.assetId !== undefined && !knownFootage(b.video.assetId)) throw new Error('本地素材标识无效。');
   if(b.traffic)validateTrafficRecord(b.traffic);
+  if(b.automatic&&(b.automatic.version!==2||!['running','done','error','paused'].includes(b.automatic.status)||!str(b.automatic.message,1000)||(b.automatic.jobId!==undefined&&!/^[a-f0-9]{32}$/.test(b.automatic.jobId))))throw Error('自动分析记录无效。');
   const ids = new Set<string>();
   for (const f of b.frames) {
+    if(f.selection&&(!['overview','candidate','manual'].includes(f.selection.kind)||!str(f.selection.reason,400)))throw Error('选帧依据无效。');
     if (!str(f.id, 100) || ids.has(f.id) || !Number.isFinite(f.time) || f.time < 0 || f.time > b.video.duration || !str(f.image, 2_500_000) || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f.image) || !['ready', 'analyzing', 'success', 'error'].includes(f.status) || !Array.isArray(f.findings) || f.findings.length > 20) throw new Error('本地关键帧记录无效。');
     ids.add(f.id);
     for (const x of f.findings) {

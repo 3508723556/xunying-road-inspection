@@ -33,8 +33,8 @@ export async function capture(video: HTMLVideoElement, time: number, signal: Abo
   if (image.length > 2_500_000) throw new Error('抓拍图片过大，请降低视频分辨率。');
   return { image, time: Math.round(video.currentTime * 1000) / 1000 };
 }
-export async function extract(url: string, signal: AbortSignal, onFrame: (frame: { image: string; time: number }, duration: number) => void) {
+export async function extract(url: string, signal: AbortSignal, onFrame: (frame: { image: string; time: number }, duration: number) => void, count=6) {
   const video = await readVideo(url, signal);
-  try { for (const time of sampleTimes(video.duration)) onFrame(await capture(video, time, signal), video.duration); return video.duration; }
+  try { for (const time of sampleTimes(video.duration,count)) onFrame(await capture(video, time, signal), video.duration); return video.duration; }
   finally { video.removeAttribute('src'); video.load(); }
 }

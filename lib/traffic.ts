@@ -6,8 +6,9 @@ export type TrafficAnalysis = {
   analyzedAt:string;sampleFps:number;elapsedSeconds:number;frames:{time:number;objects:Vehicle[]}[];warnings:string[];
 };
 export type Zone = {id:string;name:string;role:'road'|'parking'|'crosswalk'|'ignore';points:Point[]};
-export type CountLine = {id:string;name:string;points:[Point,Point]};
-export type TrafficConfig = {scene:'intersection'|'roundabout'|'interchange';zones:Zone[];lines:CountLine[];stopSeconds:number};
+export type Approach = 'top'|'right'|'bottom'|'left';
+export type CountLine = {id:string;name:string;points:[Point,Point];approach?:Approach};
+export type TrafficConfig = {scene:'intersection'|'roundabout'|'interchange';zones:Zone[];lines:CountLine[];stopSeconds:number;orientation?:'unknown'|'north'|'east'|'south'|'west';layoutSource?:'sample'|'trajectory'|'manual'};
 export type TrafficEvent = {id:string;trackId:number;zone:string;start:number;end:number;duration:number;label:string};
 export type TrafficRecord = {analysis:TrafficAnalysis;config:TrafficConfig;reviews:Record<string,'confirmed'|'excluded'>};
 export const trafficSceneLabels={intersection:'十字路口',roundabout:'环岛',interchange:'立交桥'};
@@ -39,13 +40,14 @@ export function validateTraffic(value:unknown):TrafficAnalysis {
 export function validateTrafficRecord(value:unknown):TrafficRecord {
   const r=value as TrafficRecord;validateTraffic(r?.analysis);
   const c=r.config;
+  if(c?.orientation!==undefined&&!['unknown','north','east','south','west'].includes(c.orientation))throw Error('朝向设置无效。');
   if(!c||!['intersection','roundabout','interchange'].includes(c.scene)||!number(c.stopSeconds,2,60)||!Array.isArray(c.zones)||c.zones.length>20||!Array.isArray(c.lines)||c.lines.length>20||!r.reviews||typeof r.reviews!=='object'||Array.isArray(r.reviews)||Object.entries(r.reviews).length>5000||Object.entries(r.reviews).some(([k,v])=>!str(k,160)||!['confirmed','excluded'].includes(v)))throw Error('交通配置无效。');
   const ids=new Set<string>();
   for(const z of [...c.zones,...c.lines]){
     if(!str(z.id,80)||ids.has(z.id)||!str(z.name,80)||!Array.isArray(z.points)||z.points.length<2||z.points.length>30||z.points.some(p=>!point(p)))throw Error('区域坐标无效。');ids.add(z.id);
   }
   for(const z of c.zones)if(!['road','parking','crosswalk','ignore'].includes(z.role)||z.points.length<3||Math.abs(z.points.reduce((n,p,i)=>{const q=z.points[(i+1)%z.points.length];return n+p.x*q.y-q.x*p.y;},0))<.0002)throw Error('区域类型无效或面积过小。');
-  for(const l of c.lines)if(l.points.length!==2||Math.hypot(l.points[0].x-l.points[1].x,l.points[0].y-l.points[1].y)<.01)throw Error('计数线无效。');
+  for(const l of c.lines)if(l.points.length!==2||Math.hypot(l.points[0].x-l.points[1].x,l.points[0].y-l.points[1].y)<.01||(l.approach!==undefined&&!['top','right','bottom','left'].includes(l.approach)))throw Error('计数线无效。');
   return r;
 }
 export function assertTrafficVideo(a:TrafficAnalysis,hash:string,duration:number){
@@ -64,7 +66,7 @@ const side=(a:Point,b:Point,p:Point)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
 export function trafficStats(record:TrafficRecord) {
   const {analysis:a,config:c}=record,maxGap=2.5/a.sampleFps;
   const ids=new Map<number,string>(),previous=new Map<string,{p:Point;time:number;sign:number}>(),crossed=new Set<string>();
-  const passes:{time:number;trackId:number;line:string;direction:'A→B'|'B→A'}[]=[];
+  const passes:{time:number;trackId:number;line:string;lineId:string;direction:'A→B'|'B→A'}[]=[];
   const stays=new Map<string,{p:Point;start:number;last:number;label:string;eventId:string}>(),events=new Map<string,TrafficEvent>();
   const lines=c.lines.map(l=>({id:l.id,name:l.name,forward:0,backward:0}));
   const bins=Array.from({length:Math.max(1,Math.ceil(a.source.duration/5))},(_,i)=>({start:i*5,end:Math.min(a.source.duration,(i+1)*5),count:0,visible:0}));
@@ -84,7 +86,7 @@ export function trafficStats(record:TrafficRecord) {
         if(!sign)continue;
         if(prev&&f.time-prev.time<=maxGap&&prev.sign!==sign&&side(prev.p,p,u)*side(prev.p,p,v)<=0){
           const direction=sign>0?'A→B':'B→A',id=key+':'+direction;
-          if(!crossed.has(id)){crossed.add(id);passes.push({time:f.time,trackId:o.id,line:l.name,direction});bin.count++;if(sign>0)lines[i].forward++;else lines[i].backward++;}
+          if(!crossed.has(id)){crossed.add(id);passes.push({time:f.time,trackId:o.id,line:l.name,lineId:l.id,direction});bin.count++;if(sign>0)lines[i].forward++;else lines[i].backward++;}
         }
         previous.set(key,{p,time:f.time,sign});
       }

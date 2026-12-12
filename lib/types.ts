@@ -12,6 +12,7 @@ export type Assessment = {
   summary: string; limitations: string[]; model: string; analyzedAt: string;
 };
 export type Frame = {
+  selection?: {kind:'overview'|'candidate'|'manual';reason:string};
   id: string; time: number; image: string; status: 'ready' | 'analyzing' | 'success' | 'error';
   error?: string; assessment?: Assessment; findings: Finding[];
 };
@@ -20,6 +21,7 @@ export type Case = {
   assignee: string; note: string; createdAt: string;
 };
 export type Batch = {
+  automatic?: {version:2;status:'running'|'done'|'error'|'paused';message:string;jobId?:string};
   traffic?: import('./traffic').TrafficRecord;
   version: 1; id: string; name: string; scene: Scene; createdAt: string; sample: boolean;
   video: { name: string; size: number; duration: number; fingerprint: string; assetId?: string };
