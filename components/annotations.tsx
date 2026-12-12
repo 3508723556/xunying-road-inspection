@@ -1,0 +1,17 @@
+"use client";
+import { useRef, useState, type PointerEvent } from 'react';
+import type { Finding, Frame, Region } from '../lib/types';
+import { validRegion } from '../lib/domain';
+export function EvidenceImage({ frame, selected }: { frame: Frame; selected?: string }) {
+  return <div className="evidence-image"><img src={frame.image} alt="原始关键帧及候选区域标注"/><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">{frame.findings.filter(f=>f.region).map((f,i)=>{const r=f.region!;return <g key={f.id} opacity={!selected||f.id===selected?1:.45}><rect x={r.x*1000} y={r.y*1000} width={r.width*1000} height={r.height*1000} fill="none" stroke={r.origin==='manual'?'#4799ff':'#ffbc55'} strokeWidth="3" vectorEffect="non-scaling-stroke"/><text x={r.x*1000+5} y={Math.max(23,r.y*1000-9)} fill={r.origin==='manual'?'#4799ff':'#ffbc55'} fontSize="25" stroke="#163149" strokeWidth="1" paintOrder="stroke">{i+1}</text></g>;})}</svg></div>;
+}
+export function AnnotationEditor({ frame, finding, save, close }: { frame: Frame; finding: Finding; save:(r?:Region)=>void; close:()=>void }) {
+  const [box,setBox]=useState<Region|undefined>(finding.region),[error,setError]=useState('');
+  const start=useRef<{x:number;y:number}|null>(null),svg=useRef<SVGSVGElement>(null);
+  function point(e:PointerEvent<SVGSVGElement>){const r=e.currentTarget.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};}
+  function down(e:PointerEvent<SVGSVGElement>){if(e.button!==0)return;start.current=point(e);e.currentTarget.setPointerCapture(e.pointerId);setError('');}
+  function move(e:PointerEvent<SVGSVGElement>){if(!start.current)return;const p=point(e),a=start.current;setBox({x:Math.min(a.x,p.x),y:Math.min(a.y,p.y),width:Math.abs(p.x-a.x),height:Math.abs(p.y-a.y),origin:'manual'});}
+  function up(e:PointerEvent<SVGSVGElement>){move(e);start.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}
+  function number(k:'x'|'y'|'width'|'height',value:number){setBox(b=>({...b||{x:0,y:0,width:.1,height:.1,origin:'manual'},[k]:value/100,origin:'manual'}));}
+  return <div className="annotation-editor"><p className="hint"><strong>{finding.title}</strong>：在关键帧上拖拽矩形，或填写下方百分比。蓝框为人工标注，橙框为AI候选。框选不代表违法认定。</p><div className="annotation-canvas"><img src={frame.image} alt="待标注关键帧"/><svg ref={svg} viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={()=>{start.current=null;}} aria-label="拖拽框选可见疑点区域">{box&&<rect x={box.x*1000} y={box.y*1000} width={box.width*1000} height={box.height*1000} fill="#4799ff25" stroke={box.origin==='ai'?'#ffbc55':'#4799ff'} strokeWidth="3" vectorEffect="non-scaling-stroke"/>}</svg></div><div className="annotation-numbers">{(['x','y','width','height'] as const).map((k,i)=><label key={k}>{['左侧 %','顶部 %','宽度 %','高度 %'][i]}<input type="number" min="0" max="100" step="0.1" value={box?Math.round(box[k]*1000)/10:''} onChange={e=>number(k,Number(e.target.value))}/></label>)}</div>{error&&<p role="alert" className="form-error">{error}</p>}<div className="annotation-actions"><button className="text-btn" onClick={()=>setBox(undefined)}>清除标注</button><div><button className="btn secondary" onClick={close}>取消</button><button className="btn primary" onClick={()=>{if(box&&!validRegion(box))return setError('矩形必须有宽度和高度，且完全位于图片内。');save(box);}}>保存标注</button></div></div></div>;
+}
