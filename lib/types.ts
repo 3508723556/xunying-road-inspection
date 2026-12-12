@@ -9,6 +9,7 @@ export type Finding = {
   recommendation: string; priority: Priority; review: Review; note: string; origin: 'ai' | 'manual' | 'sample'; region?: Region;
 };
 export type Assessment = {
+  comparedTimes?:number[];
   observations?: {title:string;location:string;evidence:string;reason:string}[];
   quality: 'usable' | 'limited' | 'unusable'; outcome: 'suspected' | 'clear' | 'uncertain';
   summary: string; limitations: string[]; model: string; analyzedAt: string;
@@ -23,7 +24,7 @@ export type Case = {
   assignee: string; note: string; createdAt: string;
 };
 export type Batch = {
-  reviewPolicyVersion?:2|3;
+  reviewPolicyVersion?:2|3|4;
   automatic?: {version:2;status:'running'|'done'|'error'|'paused';message:string;jobId?:string};
   traffic?: import('./traffic').TrafficRecord;
   version: 1; id: string; name: string; scene: Scene; createdAt: string; sample: boolean;
@@ -31,7 +32,7 @@ export type Batch = {
   frames: Frame[]; cases: Case[];
 };
 export type AppConfig = { configured: boolean; model: string | null; provider: 'openai-compatible'; message: string };
-export type AnalysisInput = { scene: Scene; frameId: string; time: number; image: string; context: string };
+export type AnalysisInput = { sequence?:{time:number;image:string}[]; scene: Scene; frameId: string; time: number; image: string; context: string };
 export type AnalysisResult = Assessment & { findings: Omit<Finding, 'id' | 'review' | 'note' | 'origin'>[] };
 export const sceneLabels: Record<Scene, string> = { traffic: '道路交通', parking: '停车区域', facilities: '道路设施' };
 export const findingLabels: Record<FindingType, string> = {

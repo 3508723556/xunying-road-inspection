@@ -7,7 +7,7 @@ import { createDemo } from './demo';
 import { aerialFootage, savedVideoURL } from './footage';
 import { loadBatch, saveBatch,clearChannel } from './storage';
 import {mergeFrameResult,upgradeReviewPolicy} from './review-policy';
-import {trafficStats} from './traffic';
+import {trafficStats,trafficReview} from './traffic';
 import {autoTrafficConfig,normalizeApproaches,directionalFlow} from './flow';
 import {pickEvidence} from './evidence';
 import {runTrafficVideo} from './traffic-client';
@@ -17,6 +17,10 @@ export async function readJSON<T>(response: Response): Promise<T> {
   if (!response.ok) throw new Error(value?.error || '请求失败（HTTP ' + response.status + '）。');
   if (!value) throw new Error('服务器未返回有效数据。');
   return value as T;
+}
+function comparisonFrames(b:Batch,f:Frame){
+ const frames=[...b.frames].sort((a,b)=>a.time-b.time),before=frames.filter(x=>x.time<f.time).at(-1),after=frames.find(x=>x.time>f.time);
+ return [before,after,...frames.filter(x=>x.id!==f.id).sort((a,b)=>Math.abs(b.time-f.time)-Math.abs(a.time-f.time))].filter((x,i,all):x is Frame=>!!x&&all.findIndex(y=>y?.id===x.id)===i).slice(0,2).map(x=>({time:x.time,image:x.image}));
 }
 export function useInspection() {
   const [batch, setBatch] = useState<Batch | null>(null), [ready, setReady] = useState(false);
@@ -102,7 +106,7 @@ export function useInspection() {
       commit(old => ({ ...old, frames: old.frames.map(x => x.id === f.id ? { ...x, status: 'analyzing', error: undefined } : x) }));
       try {
         const result = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-          body: JSON.stringify({ frameId: f.id, time: f.time, scene: b.scene, image: f.image, context: (b.name+(b.traffic?(()=>{const s=trafficStats(b.traffic);return '。同批次离线车辆测量摘要：'+b.video.duration.toFixed(1)+'秒内处理'+b.traffic.analysis.frames.length+'帧；'+b.traffic.config.lines.length+'条计数线记录'+s.totalPasses+'次过线（多线累加，不是去重车辆数）；'+s.events.length+'段普通低位移观察，不代表问题；普通行驶和等红灯不登记为问题。';})():'' )).slice(0,1000) }) }).then(readJSON<AnalysisResult>);
+          body: JSON.stringify({ frameId: f.id, time: f.time, scene: b.scene, image: f.image,sequence:comparisonFrames(b,f), context: (b.name+(b.traffic?(()=>{const s=trafficStats(b.traffic);return '。同批次离线车辆测量摘要：'+b.video.duration.toFixed(1)+'秒内处理'+b.traffic.analysis.frames.length+'帧；'+b.traffic.config.lines.length+'条计数线记录'+s.totalPasses+'次过线（多线累加，不是去重车辆数）；'+s.events.length+'段普通低位移观察，不代表问题；普通行驶和等红灯不登记为问题。';})():'' )).slice(0,1000) }) }).then(readJSON<AnalysisResult>);
         if (token !== sequence.current || current.current?.id !== b.id) break;
         if (!result.summary || !Array.isArray(result.findings)) throw new Error('服务器结果不完整，可重试。');
         commit(old=>mergeFrameResult(old,f.id,result,uid)); success++;
@@ -146,12 +150,13 @@ export function useInspection() {
       if(!config?.configured)throw Error('车辆统计已完成；大模型尚未配置，可配置后继续自动解释。');
       const targets=current.current!.frames.filter(f=>ids.includes(f.id)&&f.status!=='success');let failures=0;
       for(let i=0;i<targets.length;i++){
-        if(!alive())return;const f=targets[i];message('自动解释候选证据 '+(i+1)+'/'+targets.length+' · '+f.time.toFixed(2)+'秒');
+        if(!alive())return;const f=targets[i];message('自动对比连续画面 '+(i+1)+'/'+targets.length+' · '+f.time.toFixed(2)+'秒');
         commit(b=>({...b,frames:b.frames.map(x=>x.id===f.id?{...x,status:'analyzing',error:undefined}:x)}));
         try{
           const b=current.current!,flow=directionalFlow(b.traffic!);
-          const context=(b.name+'；选帧依据：'+f.selection?.reason+'；轨迹测量：'+flow.rows.map(x=>x.name+(x.covered?'进入'+x.incoming+'次，离开'+x.outgoing+'次':'未设断面，未统计')).join('；')+'。这些为整段录像的轨迹估计；单帧不能认定持续占道或违法。').slice(0,1000);
-          const result=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({scene:b.scene,frameId:f.id,time:f.time,image:f.image,context})}).then(readJSON<AnalysisResult>);
+          const measured=trafficReview(b.traffic!);
+          const context=(b.name+'；路况测量：'+measured.groups.map(g=>(g.title||g.zone)+'：'+(g.evidence||g.reason)).join('；')+'；选帧依据：'+f.selection?.reason+'；轨迹测量：'+flow.rows.map(x=>x.name+(x.covered?'进入'+x.incoming+'次，离开'+x.outgoing+'次':'未设断面，未统计')).join('；')+'。这些为整段录像的轨迹估计；单帧不能认定持续占道或违法。').slice(0,1000);
+          const result=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({scene:b.scene,frameId:f.id,time:f.time,image:f.image,sequence:comparisonFrames(b,f),context})}).then(readJSON<AnalysisResult>);
           if(!alive())return;commit(b=>mergeFrameResult(b,f.id,result,uid));
         }catch(e){if(!alive())return;failures++;commit(b=>({...b,frames:b.frames.map(x=>x.id===f.id?{...x,status:'error',error:e instanceof Error?e.message:'解释失败'}:x)}));}
       }
