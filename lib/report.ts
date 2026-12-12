@@ -20,7 +20,7 @@ export function reportCSV(batch: Batch) {
     const c = batch.cases.find(c => c.findingIds.includes(f.id));
     rows.push([batch.name, batch.video.name, frame.time, f.origin === 'ai' ? 'AI初筛' : f.origin === 'sample' ? '合成示例人工标注' : '人工登记', findingLabels[f.type], f.title, f.location, f.evidence, priorityLabels[f.priority], reviewLabels[f.review], f.note, c?.title || '', c ? ({ todo: '待处理', doing: '处理中', closed: '已关闭' }[c.status]) : '', c?.assignee || '', c?.note || '']);
   });
-  if(batch.traffic)for(const g of trafficReview(batch.traffic).groups)rows.push([batch.name,batch.video.name,g.start,'YOLO轨迹规则','持续低位移回看',g.zone,g.zone,g.trackIds.length+'条轨迹；'+(g.evidence||'最长连续片段'+g.duration.toFixed(1)+'秒')+'；'+g.reason,'需回看',g.status==='excluded'?'已核对，正常现象':g.status==='confirmed'?'已核对，需跟进':'待回看','','','','','']);
+  if(batch.traffic)for(const g of trafficReview(batch.traffic).groups)rows.push([batch.name,batch.video.name,g.start,'YOLO轨迹规则',g.title||'持续低位移回看',g.zone,g.zone,g.trackIds.length+'条轨迹；'+(g.evidence||'最长连续片段'+g.duration.toFixed(1)+'秒')+'；'+g.reason,'需回看',g.status==='excluded'?'已核对，正常现象':g.status==='confirmed'?'已核对，需跟进':'待回看','','','','','']);
   return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
 }
 export function reportHTML(batch: Batch) {
