@@ -1,6 +1,6 @@
 import type { Batch, Case, Finding, Frame, Review } from './types.ts';
 import { knownFootage } from './footage.ts';
-import { validateTrafficRecord } from './traffic.ts';
+import { trafficReview,validateTrafficRecord } from './traffic.ts';
 
 export function sampleTimes(duration: number, count = 6): number[] {
   if (!Number.isFinite(duration) || duration <= 0 || duration > 60 || !Number.isInteger(count) || count < 1 || count > 12) throw new Error('请选择不超过60秒的有效视频。');
@@ -14,9 +14,9 @@ export function allFindings(batch: Batch) {
   return batch.frames.flatMap(frame => frame.findings.map(finding => ({ frame, finding })));
 }
 export function stats(batch: Batch) {
-  const findings = allFindings(batch);
+  const findings = allFindings(batch),rulePending=batch.traffic?trafficReview(batch.traffic).groups.filter(g=>!g.status).length:0;
   return {
-    frames: batch.frames.length, analyzed: batch.frames.filter(f => f.status === 'success').length,
+    rulePending,frames: batch.frames.length, analyzed: batch.frames.filter(f => f.status === 'success').length,
     failed: batch.frames.filter(f => f.status === 'error').length,
     pending: findings.filter(x => x.finding.review === 'pending').length,
     confirmed: findings.filter(x => x.finding.review === 'confirmed').length,
@@ -31,6 +31,7 @@ export function nextSteps(batch: Batch): string[] {
   const steps: string[] = [];
   if (urgent) steps.push('先回看 ' + urgent + ' 条优先复核线索的前后画面，核对可见证据。');
   if (s.pending) steps.push('还有 ' + s.pending + ' 条候选线索待人工复核，确认、排除或要求补拍。');
+  if(s.rulePending)steps.push('还有 '+s.rulePending+' 条轨迹回看任务：查看前中后画面，先排除正常停车或等红灯，再记录结论。');
   if (s.recheck) steps.push('为 ' + s.recheck + ' 条需补拍线索补充更清晰的画面或现场信息。');
   if (s.failed) steps.push('重试 ' + s.failed + ' 张失败帧；失败不代表画面正常。');
   const waiting = batch.frames.filter(f => f.status === 'ready' || f.status === 'analyzing').length;
@@ -78,7 +79,7 @@ export function restoreBatch(value: unknown): Batch {
   if (!b || b.version !== 1 || !str(b.id, 100) || !str(b.name, 120) || !['traffic', 'parking', 'facilities'].includes(b.scene) || typeof b.sample !== 'boolean' || !b.video || !str(b.video.name, 250) || !str(b.video.fingerprint, 100) || !Number.isFinite(b.video.duration) || b.video.duration <= 0 || b.video.duration > 60 || !Array.isArray(b.frames) || b.frames.length > 18 || !Array.isArray(b.cases) || b.cases.length > 100) throw new Error('本地记录格式无效。');
   if (b.video.assetId !== undefined && !knownFootage(b.video.assetId)) throw new Error('本地素材标识无效。');
   if(b.traffic)validateTrafficRecord(b.traffic);
-  if(b.reviewPolicyVersion!==undefined&&b.reviewPolicyVersion!==2)throw Error('复核规则版本无效。');
+  if(b.reviewPolicyVersion!==undefined&&b.reviewPolicyVersion!==2&&b.reviewPolicyVersion!==3)throw Error('复核规则版本无效。');
   if(b.automatic&&(b.automatic.version!==2||!['running','done','error','paused'].includes(b.automatic.status)||!str(b.automatic.message,1000)||(b.automatic.jobId!==undefined&&!/^[a-f0-9]{32}$/.test(b.automatic.jobId))))throw Error('自动分析记录无效。');
   const ids = new Set<string>();
   for (const f of b.frames) {

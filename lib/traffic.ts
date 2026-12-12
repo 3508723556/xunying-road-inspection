@@ -8,7 +8,7 @@ export type TrafficAnalysis = {
 export type Zone = {id:string;name:string;role:'road'|'parking'|'crosswalk'|'ignore';points:Point[]};
 export type Approach = 'top'|'right'|'bottom'|'left';
 export type CountLine = {id:string;name:string;points:[Point,Point];approach?:Approach;layer?:'surface'|'underpass'|'upper'|'lower'};
-export type TrafficConfig = {scene:'intersection'|'roundabout'|'interchange';zones:Zone[];lines:CountLine[];stopSeconds:number;orientation?:'unknown'|'north'|'east'|'south'|'west';layoutSource?:'sample'|'trajectory'|'manual'};
+export type TrafficConfig = {scene:'intersection'|'roundabout'|'interchange';zones:Zone[];lines:CountLine[];stopSeconds:number;orientation?:'unknown'|'north'|'east'|'south'|'west';reviewMode?:'balanced'|'strict';layoutSource?:'sample'|'trajectory'|'manual'};
 export type TrafficEvent = {id:string;trackId:number;zone:string;start:number;end:number;duration:number;label:string};
 export type TrafficRecord = {analysis:TrafficAnalysis;config:TrafficConfig;reviews:Record<string,'confirmed'|'excluded'>};
 export const trafficSceneLabels={intersection:'十字路口',roundabout:'环岛',interchange:'立交桥'};
@@ -40,6 +40,7 @@ export function validateTraffic(value:unknown):TrafficAnalysis {
 export function validateTrafficRecord(value:unknown):TrafficRecord {
   const r=value as TrafficRecord;validateTraffic(r?.analysis);
   const c=r.config;
+  if(c?.reviewMode!==undefined&&!['balanced','strict'].includes(c.reviewMode))throw Error('复核范围无效。');
   if(c?.orientation!==undefined&&!['unknown','north','east','south','west'].includes(c.orientation))throw Error('朝向设置无效。');
   if(!c||!['intersection','roundabout','interchange'].includes(c.scene)||!number(c.stopSeconds,2,60)||!Array.isArray(c.zones)||c.zones.length>20||!Array.isArray(c.lines)||c.lines.length>20||!r.reviews||typeof r.reviews!=='object'||Array.isArray(r.reviews)||Object.entries(r.reviews).length>5000||Object.entries(r.reviews).some(([k,v])=>!str(k,160)||!['confirmed','excluded'].includes(v)))throw Error('交通配置无效。');
   const ids=new Set<string>();
@@ -105,23 +106,33 @@ export function trafficStats(record:TrafficRecord) {
   return {peak,tracks:ids.size,classes,passes,lines,bins,zoneSeries,events:[...events.values()].sort((a,b)=>b.duration-a.duration),totalPasses:passes.length};
 }
 export function trafficAdvice(record:TrafficRecord):string[] {
-  const s=trafficStats(record),screen=trafficReview(record),pending=screen.review.filter(e=>!record.reviews[e.id]).length;
+  const s=trafficStats(record),screen=trafficReview(record),pending=screen.groups.filter(g=>!g.status).length;
   const tips:string[]=[];
   if(!record.config.lines.length)tips.push('先设置各入口计数线，才能统计通过车辆数；当前框数不能当作车流量。');
   else tips.push('观察时段内记录到 '+s.totalPasses+' 次过线；同一轨迹每条线每方向只计一次，不外推全天流量。');
   if(!record.config.zones.length)tips.push('请划分行驶区和停车排除区，防止把正常路边停车算入停留候选。');
-  if(pending)tips.push('有 '+pending+' 条明确横道区域内持续低位移记录待核查；先核对信号和前后画面，不直接认定异常。');
-  if(!pending)tips.push('当前没有达到复核条件的规则线索。正常行驶、普通排队与路边停放仅作观察；仍可能存在模型未覆盖的问题。');
+  if(pending)tips.push('有 '+pending+' 条按区域合并的持续低位移候选待回看；先排除正常停放和候灯，再决定是否需要跟进。');
+  if(!pending)tips.push(screen.groups.length?'持续低位移候选已完成回看记录；保留原始时间与轨迹依据。':'当前没有达到复核条件的持续低位移候选，未设置问题数量下限。'+screen.note);
   if(record.config.scene==='roundabout')tips.push('环岛：分别设置入口和出口计数线，结合环内轨迹核查入口积压。');
   if(record.config.scene==='interchange')tips.push('立交桥：上下层道路分别划区；二维轨迹相交不能作为车辆冲突依据。');
   tips.push('未接入信号灯相位和地面标定，不生成违法认定、真实车速或具体信号配时指令。');
   return tips;
 }
 export function trafficReview(record:TrafficRecord){
-  const s=trafficStats(record),review=s.events.filter(e=>record.config.zones.some(z=>z.name===e.zone&&z.role==='crosswalk')&&e.duration>=Math.max(12,record.config.stopSeconds));
-  const ids=new Set(review.map(e=>e.id)),groups=new Map<string,{zone:string;trackIds:number[];start:number;end:number;segments:number}>();
-  for(const e of s.events.filter(e=>!ids.has(e.id))){const g=groups.get(e.zone)||{zone:e.zone,trackIds:[],start:e.start,end:e.end,segments:0};if(!g.trackIds.includes(e.trackId))g.trackIds.push(e.trackId);g.start=Math.min(g.start,e.start);g.end=Math.max(g.end,e.end);g.segments++;groups.set(e.zone,g);}
-  return {review,observations:[...groups.values()]};
+  const s=trafficStats(record),strict=record.config.reviewMode==='strict',motion=record.analysis.warnings.some(w=>/相机运动|机位.*移动|机位.*升高/.test(w));
+  const review=s.events.filter(e=>{const z=record.config.zones.find(z=>z.name===e.zone);
+    return !motion&&((z?.role==='crosswalk'&&e.duration>=Math.max(12,record.config.stopSeconds))||(!strict&&z?.role==='road'&&e.duration>=Math.max(15,record.config.stopSeconds)));
+  });
+  const groupMap=new Map<string,{id:string;zone:string;start:number;end:number;duration:number;trackIds:number[];events:TrafficEvent[];reason:string;status?:'confirmed'|'excluded'}>();
+  for(const e of review){const z=record.config.zones.find(z=>z.name===e.zone)!;const id='review-zone:'+z.id;
+    const g=groupMap.get(id)||{id,zone:e.zone,start:e.start,end:e.end,duration:e.duration,trackIds:[],events:[],reason:z.role==='crosswalk'?'明确横道内持续低位移，需结合信号与前后画面判断。':'行驶观察区内长时间低位移，核对是正常停放、候灯还是持续占用；尚未认定异常。'};
+    g.start=Math.min(g.start,e.start);g.end=Math.max(g.end,e.end);g.duration=Math.max(g.duration,e.duration);if(!g.trackIds.includes(e.trackId))g.trackIds.push(e.trackId);g.events.push(e);groupMap.set(id,g);
+  }
+  const groups=[...groupMap.values()].map(g=>({...g,status:record.reviews[g.id]||(g.events.every(e=>record.reviews[e.id]==='excluded')?'excluded':g.events.every(e=>record.reviews[e.id]==='confirmed')?'confirmed':undefined)}));
+  const ids=new Set(review.map(e=>e.id)),observed=new Map<string,{zone:string;trackIds:number[];start:number;end:number;segments:number}>();
+  for(const e of s.events.filter(e=>!ids.has(e.id))){const g=observed.get(e.zone)||{zone:e.zone,trackIds:[],start:e.start,end:e.end,segments:0};if(!g.trackIds.includes(e.trackId))g.trackIds.push(e.trackId);g.start=Math.min(g.start,e.start);g.end=Math.max(g.end,e.end);g.segments++;observed.set(e.zone,g);}
+  const note=motion?'画面存在相机运动，未用固定坐标生成停留复核任务；可结合关键帧人工核查。':record.analysis.source.duration<15?'录像短于15秒，不能评估长时间道路停留；仍会检查可见障碍及其他明确线索。':strict?'严格模式只保留明确横道内持续至少12秒的候选；普通道路停留仅观察。':'均衡模式保留道路低位移至少15秒、横道至少12秒的回看候选；同一区域合并，停车排除区不参与。';
+  return {review,groups,observations:[...observed.values()],note};
 }
 export function closestTrafficFrame(a:TrafficAnalysis,time:number){
   let lo=0,hi=a.frames.length-1;

@@ -29,7 +29,7 @@ export default defineConfig(async () => {
         ],
       },
       watch: {
-        ignored: ["**/.sites-runtime/**"],
+        ignored: ["**/.sites-runtime/**", "**/work/**", "**/outputs/**"],
         ...(isCodexSeatbeltSandbox
           ? { useFsEvents: false, usePolling: true }
           : {}),

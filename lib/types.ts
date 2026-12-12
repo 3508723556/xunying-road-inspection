@@ -23,7 +23,7 @@ export type Case = {
   assignee: string; note: string; createdAt: string;
 };
 export type Batch = {
-  reviewPolicyVersion?:2;
+  reviewPolicyVersion?:2|3;
   automatic?: {version:2;status:'running'|'done'|'error'|'paused';message:string;jobId?:string};
   traffic?: import('./traffic').TrafficRecord;
   version: 1; id: string; name: string; scene: Scene; createdAt: string; sample: boolean;
