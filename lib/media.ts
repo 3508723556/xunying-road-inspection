@@ -13,12 +13,29 @@ function wait(video: HTMLVideoElement, event: 'loadedmetadata' | 'seeked', signa
     try { action(); } catch (e) { finish(e instanceof Error ? e : new Error('视频无法读取。')); }
   });
 }
+export function releaseVideo(video:HTMLVideoElement){
+  const objectURL=video.dataset.inspectionObjectURL;
+  video.removeAttribute('src');video.load();if(objectURL)URL.revokeObjectURL(objectURL);
+  delete video.dataset.inspectionObjectURL;
+}
 export async function readVideo(url: string, signal: AbortSignal) {
   const video = document.createElement('video'); video.preload = 'auto'; video.muted = true; video.playsInline = true;
-  await wait(video, 'loadedmetadata', signal, () => { video.src = url; video.load(); });
-  if (!Number.isFinite(video.duration) || video.duration <= 0 || video.duration > 60) { video.removeAttribute('src'); video.load(); throw new Error('请选择不超过60秒的短视频，建议30至60秒。'); }
-  if (video.videoWidth < 32 || video.videoHeight < 32 || video.videoWidth * video.videoHeight > 33_200_000) { video.removeAttribute('src'); video.load(); throw new Error('视频分辨率不受支持，请使用不高于4K的素材。'); }
-  return video;
+  try {
+    let source=url;
+    // Hosted private assets may stall when a second detached media element requests
+    // byte ranges. Fetch through the authenticated document once and decode locally.
+    if(!url.startsWith('blob:')&&!url.startsWith('data:')){
+      const response=await fetch(url,{credentials:'same-origin',signal:AbortSignal.any([signal,AbortSignal.timeout(45000)])});
+      if(!response.ok)throw new Error('录像读取失败（HTTP '+response.status+'），请重试。');
+      if(Number(response.headers.get('Content-Length'))>50*1024*1024)throw new Error('录像超过50MB。');
+      const blob=await response.blob();if(blob.size>50*1024*1024)throw new Error('录像超过50MB。');
+      source=URL.createObjectURL(blob);video.dataset.inspectionObjectURL=source;
+    }
+    await wait(video, 'loadedmetadata', signal, () => { video.src = source; video.load(); });
+    if (!Number.isFinite(video.duration) || video.duration <= 0 || video.duration > 60) throw new Error('请选择不超过60秒的短视频，建议30至60秒。');
+    if (video.videoWidth < 32 || video.videoHeight < 32 || video.videoWidth * video.videoHeight > 33_200_000) throw new Error('视频分辨率不受支持，请使用不高于4K的素材。');
+    return video;
+  }catch(e){releaseVideo(video);throw e;}
 }
 export async function capture(video: HTMLVideoElement, time: number, signal: AbortSignal) {
   const target = Math.max(0.001, Math.min(video.duration - 0.02, time));
@@ -36,5 +53,5 @@ export async function capture(video: HTMLVideoElement, time: number, signal: Abo
 export async function extract(url: string, signal: AbortSignal, onFrame: (frame: { image: string; time: number }, duration: number) => void, count=6) {
   const video = await readVideo(url, signal);
   try { for (const time of sampleTimes(video.duration,count)) onFrame(await capture(video, time, signal), video.duration); return video.duration; }
-  finally { video.removeAttribute('src'); video.load(); }
+  finally { releaseVideo(video); }
 }

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppConfig, AnalysisResult, Batch, Frame, Scene } from './types';
 import { resetAnalysis } from './domain';
-import { capture, extract, fingerprint, readVideo } from './media';
+import { capture, extract, fingerprint, readVideo,releaseVideo } from './media';
 import { createDemo } from './demo';
 import { aerialFootage, savedVideoURL } from './footage';
 import { loadBatch, saveBatch,clearChannel } from './storage';
@@ -75,7 +75,7 @@ export function useInspection() {
     finally { if (!retained) URL.revokeObjectURL(nextURL); if (token === sequence.current) setBusy(null); }
   }
   async function demo(assetId:string=aerialFootage.id) {
-    if(current.current?.video.assetId===assetId){setNotice('当前通道已选中；已有结果可直接查看，无需重复分析。');return;}
+    if(current.current?.video.assetId===assetId){if(current.current.automatic?.status!=='done'){void runAutomatic();return;}setNotice('当前通道已选中；已有结果可直接查看，无需重复分析。');return;}
     if(current.current&&!current.current.video.assetId&&!confirm('切换录像通道前，请先导出当前自导入视频的报告。继续吗？'))return;
     stop();const token=++sequence.current;setBusy('import');setError('');
     try {
@@ -157,7 +157,7 @@ export function useInspection() {
       }
       if(alive()){const text=failures?'车辆分析完成，'+failures+'张证据解释失败，可继续重试。':'自动流程完成：车辆识别、分方向统计与候选画面解释已更新。';commit(b=>({...b,automatic:{version:2,status:failures?'error':'done',message:text}}));setNotice(text);}
     }catch(e){if(alive()){const text=e instanceof Error?e.message:'自动分析失败';setError(text);commit(b=>({...b,automatic:{version:2,status:'error',message:text,jobId:b.automatic?.jobId}}));}}
-    finally{if(media){media.removeAttribute('src');media.load();}automating.current=false;if(sequence.current===token)setBusy(null);}
+    finally{if(media)releaseVideo(media);automating.current=false;if(sequence.current===token)setBusy(null);}
   }
   useEffect(()=>{
     sourceURL.current=url;
@@ -177,7 +177,7 @@ export function useInspection() {
       const frame: Frame = { ...result, id: uid(), status: 'ready', findings: [],selection:{kind:'manual',reason:'人工在播放器中补抓的画面。'} };
       commit(b => ({ ...b, frames: [...b.frames, frame].sort((a,b) => a.time-b.time) })); choose(frame); setNotice('已补抓画面。可分析待处理帧，或人工登记疑点。');
     } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '抓拍失败。'); }
-    finally { if (media) { media.removeAttribute('src'); media.load(); } if (token === sequence.current) setBusy(null); }
+    finally { if (media) releaseVideo(media); if (token === sequence.current) setBusy(null); }
   }
   function changeScene(next: Scene) {
     if (scene === next) return;
