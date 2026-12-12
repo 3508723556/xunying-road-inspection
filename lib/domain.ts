@@ -78,15 +78,18 @@ export function restoreBatch(value: unknown): Batch {
   if (!b || b.version !== 1 || !str(b.id, 100) || !str(b.name, 120) || !['traffic', 'parking', 'facilities'].includes(b.scene) || typeof b.sample !== 'boolean' || !b.video || !str(b.video.name, 250) || !str(b.video.fingerprint, 100) || !Number.isFinite(b.video.duration) || b.video.duration <= 0 || b.video.duration > 60 || !Array.isArray(b.frames) || b.frames.length > 18 || !Array.isArray(b.cases) || b.cases.length > 100) throw new Error('本地记录格式无效。');
   if (b.video.assetId !== undefined && !knownFootage(b.video.assetId)) throw new Error('本地素材标识无效。');
   if(b.traffic)validateTrafficRecord(b.traffic);
+  if(b.reviewPolicyVersion!==undefined&&b.reviewPolicyVersion!==2)throw Error('复核规则版本无效。');
   if(b.automatic&&(b.automatic.version!==2||!['running','done','error','paused'].includes(b.automatic.status)||!str(b.automatic.message,1000)||(b.automatic.jobId!==undefined&&!/^[a-f0-9]{32}$/.test(b.automatic.jobId))))throw Error('自动分析记录无效。');
   const ids = new Set<string>();
   for (const f of b.frames) {
     if(f.selection&&(!['overview','candidate','manual'].includes(f.selection.kind)||!str(f.selection.reason,400)))throw Error('选帧依据无效。');
+    if(f.assessment?.observations&&(!Array.isArray(f.assessment.observations)||f.assessment.observations.length>40||f.assessment.observations.some(o=>!str(o.title,120)||!str(o.location,400)||!str(o.evidence,800)||!str(o.reason,400))))throw Error('观察记录无效。');
     if (!str(f.id, 100) || ids.has(f.id) || !Number.isFinite(f.time) || f.time < 0 || f.time > b.video.duration || !str(f.image, 2_500_000) || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f.image) || !['ready', 'analyzing', 'success', 'error'].includes(f.status) || !Array.isArray(f.findings) || f.findings.length > 20) throw new Error('本地关键帧记录无效。');
     ids.add(f.id);
     for (const x of f.findings) {
       if (!str(x.id, 120) || ids.has(x.id) || !str(x.title, 120) || !str(x.evidence, 800) || !str(x.location, 400) || !str(x.recommendation, 800) || !str(x.note, 2000) || !['pending', 'confirmed', 'excluded', 'recheck'].includes(x.review) || !['ai', 'manual', 'sample'].includes(x.origin) || !['high', 'medium', 'low'].includes(x.priority) || !['obstruction', 'lane_occupation', 'vehicle_queue', 'parking_access', 'facility_damage', 'other'].includes(x.type)) throw new Error('本地复核记录无效。');
       ids.add(x.id);
+      if(x.evidenceFrameIds&&(!Array.isArray(x.evidenceFrameIds)||x.evidenceFrameIds.length>18||x.evidenceFrameIds.some(id=>!b.frames.some(f=>f.id===id))))throw Error('关联关键帧无效。');
       if (x.region && (!validRegion(x.region) || !['ai','manual'].includes(x.region.origin))) throw new Error('本地图片标注无效。');
     }
     if (f.assessment && (!str(f.assessment.summary, 800) || !Array.isArray(f.assessment.limitations) || f.assessment.limitations.some(x => !str(x, 400)) || !str(f.assessment.model, 120) || !str(f.assessment.analyzedAt, 80) || !['usable', 'limited', 'unusable'].includes(f.assessment.quality) || !['suspected', 'clear', 'uncertain'].includes(f.assessment.outcome))) throw new Error('本地分析记录无效。');

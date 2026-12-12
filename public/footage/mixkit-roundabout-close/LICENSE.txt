@@ -1,0 +1,6 @@
+Source: City traffic going around a roundabout from above / Mixkit
+Original page: https://mixkit.co/free-stock-video/city-traffic-going-around-a-roundabout-from-above-1615/
+License: Mixkit Stock Video Free License
+License URL: https://mixkit.co/license/#videoFree
+Modification: continuous first 8 seconds, original playback speed, 1920x1080 H.264 at 24 fps. JPEG still extracted at 1 second. No synthetic incidents, no looping, no vehicle edits. Detection boxes are added by this application.
+The camera slowly rises; this is an independently filmed close view, not a live stream and not a digitally cropped version of the wide clip. Ground and underpass roads are separate levels. Flow estimates can be affected by camera movement. Filming date and geographic compass orientation were not provided by the source.

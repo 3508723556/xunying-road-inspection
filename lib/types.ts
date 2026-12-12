@@ -4,10 +4,12 @@ export type FindingType = 'obstruction' | 'lane_occupation' | 'vehicle_queue' | 
 export type Priority = 'high' | 'medium' | 'low';
 export type Region = { x: number; y: number; width: number; height: number; origin: 'ai' | 'manual' };
 export type Finding = {
+  evidenceFrameIds?:string[];
   id: string; type: FindingType; title: string; location: string; evidence: string;
   recommendation: string; priority: Priority; review: Review; note: string; origin: 'ai' | 'manual' | 'sample'; region?: Region;
 };
 export type Assessment = {
+  observations?: {title:string;location:string;evidence:string;reason:string}[];
   quality: 'usable' | 'limited' | 'unusable'; outcome: 'suspected' | 'clear' | 'uncertain';
   summary: string; limitations: string[]; model: string; analyzedAt: string;
 };
@@ -21,6 +23,7 @@ export type Case = {
   assignee: string; note: string; createdAt: string;
 };
 export type Batch = {
+  reviewPolicyVersion?:2;
   automatic?: {version:2;status:'running'|'done'|'error'|'paused';message:string;jobId?:string};
   traffic?: import('./traffic').TrafficRecord;
   version: 1; id: string; name: string; scene: Scene; createdAt: string; sample: boolean;

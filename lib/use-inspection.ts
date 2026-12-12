@@ -5,7 +5,8 @@ import { resetAnalysis } from './domain';
 import { capture, extract, fingerprint, readVideo } from './media';
 import { createDemo } from './demo';
 import { aerialFootage, savedVideoURL } from './footage';
-import { loadBatch, saveBatch } from './storage';
+import { loadBatch, saveBatch,clearChannel } from './storage';
+import {mergeFrameResult,upgradeReviewPolicy} from './review-policy';
 import {trafficStats} from './traffic';
 import {autoTrafficConfig,normalizeApproaches,directionalFlow} from './flow';
 import {pickEvidence} from './evidence';
@@ -33,7 +34,7 @@ export function useInspection() {
   async function refreshConfig() { try { setConfig(await fetch('/api/config', { cache: 'no-store' }).then(readJSON<AppConfig>)); } catch { setConfig(null); } }
   useEffect(() => {
     let alive = true;
-    loadBatch().then(b => { if (!alive || !b) return; current.current = b; setBatch(b); setScene(b.scene); setSelected(b.frames[0]?.id || ''); const restoredURL = savedVideoURL(b); if (restoredURL) setURL(restoredURL); setNotice(b.sample ? '已保留旧版合成示例记录。点击“真实航拍示例”可载入新素材。' : restoredURL ? b.video.assetId===aerialFootage.id ? '已恢复近距离俯拍录像及复核记录。' : '已保留旧版广角录像记录。点击“真实航拍示例”可载入新版近距离俯拍。' : '已恢复关键帧与复核记录，重新导入同一原视频即可回看。'); }).catch(() => { if (alive) setNotice('本地记录未能恢复，可重新导入视频。'); }).finally(() => { if (alive) setReady(true); });
+    loadBatch().then(b => { if (!alive || !b) return; b=upgradeReviewPolicy(b); current.current = b; setBatch(b); setScene(b.scene); setSelected(b.frames[0]?.id || ''); const restoredURL = savedVideoURL(b); if (restoredURL) setURL(restoredURL); setNotice(b.sample ? '已保留旧版合成示例记录。点击“真实航拍示例”可载入新素材。' : restoredURL ? b.video.assetId===aerialFootage.id ? '已恢复近距离俯拍录像及复核记录。' : '已恢复真实场景录像及记录。' : '已恢复关键帧与复核记录，重新导入同一原视频即可回看。'); }).catch(() => { if (alive) setNotice('本地记录未能恢复，可重新导入视频。'); }).finally(() => { if (alive) setReady(true); });
     refreshConfig();
     return () => { alive = false; sequence.current++; abort.current?.abort(); if (objectURL.current) URL.revokeObjectURL(objectURL.current); };
   }, []);
@@ -73,12 +74,20 @@ export function useInspection() {
     } catch (e) { if (!controller.signal.aborted && token === sequence.current) setError(e instanceof Error ? e.message : '视频读取失败。'); }
     finally { if (!retained) URL.revokeObjectURL(nextURL); if (token === sequence.current) setBusy(null); }
   }
-  async function demo() {
-    if (current.current && !confirm('真实航拍示例将替换当前批次及本地副本，请先导出需要保留的报告。继续吗？')) return;
-    stop(); const token = ++sequence.current; setBusy('import'); setError('');
-    try { const b = await createDemo(); if (token !== sequence.current) return; commit(b); setScene('traffic'); setSelected(b.frames[0].id); setActive(''); source(savedVideoURL(b)); setNotice('已载入真实航拍、YOLO离线实测框与轨迹；可绘制计数线生成统计。Qwen关键帧尚未分析。'); }
-    catch (e) { setError(e instanceof Error ? e.message : '示例加载失败。'); }
-    finally { if (token === sequence.current) setBusy(null); }
+  async function demo(assetId:string=aerialFootage.id) {
+    if(current.current?.video.assetId===assetId){setNotice('当前通道已选中；已有结果可直接查看，无需重复分析。');return;}
+    if(current.current&&!current.current.video.assetId&&!confirm('切换录像通道前，请先导出当前自导入视频的报告。继续吗？'))return;
+    stop();const token=++sequence.current;setBusy('import');setError('');
+    try {
+      if(current.current)await saveBatch(current.current);
+      const cached=await loadBatch('channel:'+assetId);
+      let b=cached?upgradeReviewPolicy(cached):await createDemo(assetId);
+      if(token!==sequence.current)return;
+      if(b.automatic?.status!=='done'){b={...b,automatic:undefined};autoAttempted.current.delete(b.id);}
+      commit(b);setScene(b.scene);setSelected(b.frames[0]?.id||'');setActive('');source(savedVideoURL(b));
+      setNotice(cached?'已切换并恢复此通道的独立记录；未完成的分析将自动继续。':'真实录像通道已载入，将自动统计车流并解释画面；普通行驶和等红灯不登记为问题。');
+    }catch(e){setError(e instanceof Error?e.message:'通道加载失败。');}
+    finally{if(token===sequence.current)setBusy(null);}
   }
   async function analyzeFrames(ids?: string[]) {
     const b = current.current; if (!b) return;
@@ -93,12 +102,10 @@ export function useInspection() {
       commit(old => ({ ...old, frames: old.frames.map(x => x.id === f.id ? { ...x, status: 'analyzing', error: undefined } : x) }));
       try {
         const result = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-          body: JSON.stringify({ frameId: f.id, time: f.time, scene: b.scene, image: f.image, context: (b.name+(b.traffic?(()=>{const s=trafficStats(b.traffic);return '。同批次离线车辆测量摘要：'+b.video.duration.toFixed(1)+'秒内处理'+b.traffic.analysis.frames.length+'帧；'+b.traffic.config.lines.length+'条计数线记录'+s.totalPasses+'次过线（多线累加，不是去重车辆数）；'+s.events.length+'条低位移候选，需复核交通信号，不能视为违法。';})():'' )).slice(0,1000) }) }).then(readJSON<AnalysisResult>);
+          body: JSON.stringify({ frameId: f.id, time: f.time, scene: b.scene, image: f.image, context: (b.name+(b.traffic?(()=>{const s=trafficStats(b.traffic);return '。同批次离线车辆测量摘要：'+b.video.duration.toFixed(1)+'秒内处理'+b.traffic.analysis.frames.length+'帧；'+b.traffic.config.lines.length+'条计数线记录'+s.totalPasses+'次过线（多线累加，不是去重车辆数）；'+s.events.length+'段普通低位移观察，不代表问题；普通行驶和等红灯不登记为问题。';})():'' )).slice(0,1000) }) }).then(readJSON<AnalysisResult>);
         if (token !== sequence.current || current.current?.id !== b.id) break;
         if (!result.summary || !Array.isArray(result.findings)) throw new Error('服务器结果不完整，可重试。');
-        const { findings, ...assessment } = result;
-        commit(old => ({ ...old, frames: old.frames.map(x => x.id === f.id ? { ...x, status: 'success', error: undefined, assessment,
-          findings: [...x.findings.filter(i => i.origin !== 'ai'), ...findings.map(i => ({ ...i, id: uid(), origin: 'ai' as const, review: 'pending' as const, note: '' }))] } : x) })); success++;
+        commit(old=>mergeFrameResult(old,f.id,result,uid)); success++;
       } catch (e) {
         if (controller.signal.aborted || token !== sequence.current) break;
         failed++; commit(old => ({ ...old, frames: old.frames.map(x => x.id === f.id ? { ...x, status: 'error', error: e instanceof Error ? e.message : '分析失败。' } : x) }));
@@ -135,7 +142,7 @@ export function useInspection() {
         const frame:Frame={...captured,id:uid(),status:'ready',findings:[],selection:{kind:pick.kind,reason:pick.reason}};
         ids.push(frame.id);commit(b=>({...b,frames:[...b.frames,frame].sort((a,b)=>a.time-b.time)}));
       }
-      const focus=current.current!.frames.find(f=>f.selection?.kind==='candidate')||current.current!.frames.find(f=>ids.includes(f.id));if(focus){setSelected(focus.id);setActive('');}
+      const focus=current.current!.frames.find(f=>f.selection?.kind==='candidate')||current.current!.frames.find(f=>ids.includes(f.id));if(focus){setSelected(focus.id);setActive('');if(player.current?.paused)player.current.currentTime=focus.time;}
       if(!config?.configured)throw Error('车辆统计已完成；大模型尚未配置，可配置后继续自动解释。');
       const targets=current.current!.frames.filter(f=>ids.includes(f.id)&&f.status!=='success');let failures=0;
       for(let i=0;i<targets.length;i++){
@@ -145,8 +152,7 @@ export function useInspection() {
           const b=current.current!,flow=directionalFlow(b.traffic!);
           const context=(b.name+'；选帧依据：'+f.selection?.reason+'；轨迹测量：'+flow.rows.map(x=>x.name+(x.covered?'进入'+x.incoming+'次，离开'+x.outgoing+'次':'未设断面，未统计')).join('；')+'。这些为整段录像的轨迹估计；单帧不能认定持续占道或违法。').slice(0,1000);
           const result=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({scene:b.scene,frameId:f.id,time:f.time,image:f.image,context})}).then(readJSON<AnalysisResult>);
-          if(!alive())return;const {findings,...assessment}=result;
-          commit(b=>({...b,frames:b.frames.map(x=>x.id===f.id?{...x,status:'success',assessment,error:undefined,findings:[...x.findings.filter(z=>z.origin!=='ai'),...findings.map(z=>({...z,id:uid(),origin:'ai' as const,review:'pending' as const,note:''}))]}:x)}));
+          if(!alive())return;commit(b=>mergeFrameResult(b,f.id,result,uid));
         }catch(e){if(!alive())return;failures++;commit(b=>({...b,frames:b.frames.map(x=>x.id===f.id?{...x,status:'error',error:e instanceof Error?e.message:'解释失败'}:x)}));}
       }
       if(alive()){const text=failures?'车辆分析完成，'+failures+'张证据解释失败，可继续重试。':'自动流程完成：车辆识别、分方向统计与候选画面解释已更新。';commit(b=>({...b,automatic:{version:2,status:failures?'error':'done',message:text}}));setNotice(text);}
@@ -178,7 +184,7 @@ export function useInspection() {
     if (current.current && (current.current.cases.length || current.current.frames.some(f => f.findings.length || f.assessment)) && !confirm('切换场景会清除当前分析、复核和事件记录，保留关键帧。请先导出需要的报告。继续吗？')) return;
     stop(); setScene(next); if (current.current){autoAttempted.current.delete(current.current.id);commit(b => resetAnalysis(b,next));}setActive(''); setNotice('检查场景已更新，将按新场景自动解释候选证据。');
   }
-  function clear() { if (confirm('清除当前批次及本地副本？请先导出需要的报告。')) { stop(); commit(null); source(''); setSelected(''); setActive(''); setNotice('当前批次已清除。'); } }
+  function clear() { if (confirm('清除当前批次及本地副本？请先导出需要的报告。')) { stop(); if(current.current?.video.assetId)void clearChannel(current.current.video.assetId); commit(null); source(''); setSelected(''); setActive(''); setNotice('当前批次已清除。'); } }
   return { batch, ready, scene, config, url, selected, active, busy, error, notice, saved, player, input, commit, setActive, setError, setNotice,
     refreshConfig, stop, choose, importVideo, demo, analyzeFrames, captureCurrent, changeScene, clear,runAutomatic };
 }

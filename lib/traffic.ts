@@ -7,7 +7,7 @@ export type TrafficAnalysis = {
 };
 export type Zone = {id:string;name:string;role:'road'|'parking'|'crosswalk'|'ignore';points:Point[]};
 export type Approach = 'top'|'right'|'bottom'|'left';
-export type CountLine = {id:string;name:string;points:[Point,Point];approach?:Approach};
+export type CountLine = {id:string;name:string;points:[Point,Point];approach?:Approach;layer?:'surface'|'underpass'|'upper'|'lower'};
 export type TrafficConfig = {scene:'intersection'|'roundabout'|'interchange';zones:Zone[];lines:CountLine[];stopSeconds:number;orientation?:'unknown'|'north'|'east'|'south'|'west';layoutSource?:'sample'|'trajectory'|'manual'};
 export type TrafficEvent = {id:string;trackId:number;zone:string;start:number;end:number;duration:number;label:string};
 export type TrafficRecord = {analysis:TrafficAnalysis;config:TrafficConfig;reviews:Record<string,'confirmed'|'excluded'>};
@@ -47,7 +47,7 @@ export function validateTrafficRecord(value:unknown):TrafficRecord {
     if(!str(z.id,80)||ids.has(z.id)||!str(z.name,80)||!Array.isArray(z.points)||z.points.length<2||z.points.length>30||z.points.some(p=>!point(p)))throw Error('区域坐标无效。');ids.add(z.id);
   }
   for(const z of c.zones)if(!['road','parking','crosswalk','ignore'].includes(z.role)||z.points.length<3||Math.abs(z.points.reduce((n,p,i)=>{const q=z.points[(i+1)%z.points.length];return n+p.x*q.y-q.x*p.y;},0))<.0002)throw Error('区域类型无效或面积过小。');
-  for(const l of c.lines)if(l.points.length!==2||Math.hypot(l.points[0].x-l.points[1].x,l.points[0].y-l.points[1].y)<.01||(l.approach!==undefined&&!['top','right','bottom','left'].includes(l.approach)))throw Error('计数线无效。');
+  for(const l of c.lines)if(l.points.length!==2||Math.hypot(l.points[0].x-l.points[1].x,l.points[0].y-l.points[1].y)<.01||(l.approach!==undefined&&!['top','right','bottom','left'].includes(l.approach))||(l.layer!==undefined&&!['surface','underpass','upper','lower'].includes(l.layer)))throw Error('计数线无效。');
   return r;
 }
 export function assertTrafficVideo(a:TrafficAnalysis,hash:string,duration:number){
@@ -105,16 +105,23 @@ export function trafficStats(record:TrafficRecord) {
   return {peak,tracks:ids.size,classes,passes,lines,bins,zoneSeries,events:[...events.values()].sort((a,b)=>b.duration-a.duration),totalPasses:passes.length};
 }
 export function trafficAdvice(record:TrafficRecord):string[] {
-  const s=trafficStats(record),pending=s.events.filter(e=>!record.reviews[e.id]).length;
+  const s=trafficStats(record),screen=trafficReview(record),pending=screen.review.filter(e=>!record.reviews[e.id]).length;
   const tips:string[]=[];
   if(!record.config.lines.length)tips.push('先设置各入口计数线，才能统计通过车辆数；当前框数不能当作车流量。');
   else tips.push('观察时段内记录到 '+s.totalPasses+' 次过线；同一轨迹每条线每方向只计一次，不外推全天流量。');
   if(!record.config.zones.length)tips.push('请划分行驶区和停车排除区，防止把正常路边停车算入停留候选。');
-  if(pending)tips.push('有 '+pending+' 条低位移停留候选。先核查交通信号与前后画面；确认通行受阻后，再考虑安排现场疏导。');
+  if(pending)tips.push('有 '+pending+' 条明确横道区域内持续低位移记录待核查；先核对信号和前后画面，不直接认定异常。');
+  if(!pending)tips.push('当前没有达到复核条件的规则线索。正常行驶、普通排队与路边停放仅作观察；仍可能存在模型未覆盖的问题。');
   if(record.config.scene==='roundabout')tips.push('环岛：分别设置入口和出口计数线，结合环内轨迹核查入口积压。');
   if(record.config.scene==='interchange')tips.push('立交桥：上下层道路分别划区；二维轨迹相交不能作为车辆冲突依据。');
   tips.push('未接入信号灯相位和地面标定，不生成违法认定、真实车速或具体信号配时指令。');
   return tips;
+}
+export function trafficReview(record:TrafficRecord){
+  const s=trafficStats(record),review=s.events.filter(e=>record.config.zones.some(z=>z.name===e.zone&&z.role==='crosswalk')&&e.duration>=Math.max(12,record.config.stopSeconds));
+  const ids=new Set(review.map(e=>e.id)),groups=new Map<string,{zone:string;trackIds:number[];start:number;end:number;segments:number}>();
+  for(const e of s.events.filter(e=>!ids.has(e.id))){const g=groups.get(e.zone)||{zone:e.zone,trackIds:[],start:e.start,end:e.end,segments:0};if(!g.trackIds.includes(e.trackId))g.trackIds.push(e.trackId);g.start=Math.min(g.start,e.start);g.end=Math.max(g.end,e.end);g.segments++;groups.set(e.zone,g);}
+  return {review,observations:[...groups.values()]};
 }
 export function closestTrafficFrame(a:TrafficAnalysis,time:number){
   let lo=0,hi=a.frames.length-1;

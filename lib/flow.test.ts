@@ -21,8 +21,13 @@ test('任意新素材的自动断面不能继承示例北向，无移动证据�
 test('没有规则候选时只保留一张核对概览',()=>{
   const picks=pickEvidence(fixture());assert.equal(picks.length,1);assert.equal(picks[0].kind,'overview');
 });
-test('同一区域多辆持续停留按事件取前中后，不机械取六张',()=>{
+test('普通道路多辆停留只记观察，不按问题机械取六张',()=>{
   const r=fixture();r.config.stopSeconds=2;r.config.zones=[{id:'road',name:'观察区',role:'road',points:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]}];
   r.analysis.frames=Array.from({length:7},(_,i)=>({time:i*.5,objects:[car(1,.4,.4),car(2,.6,.4)]}));
-  const picks=pickEvidence(r);assert.equal(picks.length,3);assert.deepEqual(picks.map(p=>p.time),[0,1.5,3]);assert.ok(picks.every(p=>p.kind==='candidate'));
+  const picks=pickEvidence(r);assert.equal(picks.length,1);assert.equal(picks[0].kind,'overview');
+});
+
+test('已配置横道内持续超过12秒才选前中后证据',()=>{
+ const r=fixture();r.analysis.source.duration=20;r.config.zones=[{id:'cross',name:'明确横道',role:'crosswalk',points:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]}];r.analysis.frames=Array.from({length:27},(_,i)=>({time:i*.5,objects:[car(1,.4,.4)]}));
+ const picks=pickEvidence(r);assert.equal(picks.length,3);assert.deepEqual(picks.map(p=>p.time),[0,6.5,13]);
 });
